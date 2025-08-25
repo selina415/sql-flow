@@ -3,6 +3,29 @@ commands:
     sql: |
       ATTACH 'md:my_db'
 
+  - name: create events table
+    sql: |
+      CREATE TABLE IF NOT EXISTS my_db.events (
+        ip VARCHAR,
+        event VARCHAR,
+        properties_city VARCHAR,
+        properties_country VARCHAR,
+        timestamp TIMESTAMP,
+        type VARCHAR,
+        userId VARCHAR
+      )
+
+  - name: create events metadata table
+    sql: |
+      CREATE TABLE IF NOT EXISTS my_db.events_metadata (
+        partition INTEGER,
+        "offset" BIGINT,
+        topic VARCHAR,
+        kafka_timestamp TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT now(),
+        PRIMARY KEY (topic, partition)
+      )
+
 pipeline:
   name: kafka-motherduck-sink
   description: "Sinks data from kafka to motherduck"
@@ -15,7 +38,7 @@ pipeline:
       group_id: motherduck-sink-1
       auto_offset_reset: earliest
       topics:
-        - "input-user-clicks-motherduck"
+        - "input-user-clicks-motherduck-1"
 
   handler:
     type: 'handlers.InferredMemBatch'
