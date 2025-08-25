@@ -103,6 +103,14 @@ class InferredMemBatch(Handler):
 
     def write(self, bs):
         o = self.deserializer.decode(bs)
+
+        if offset is not None:
+            o['_kafka_offset'] = offset
+        if partition is not None:
+            o['_kafka_partition'] = partition
+        if topic is not None:
+            o['_kafka_topic'] = topic
+
         self.rows.append(o)
 
     def invoke(self) -> Optional[pa.Table]:
