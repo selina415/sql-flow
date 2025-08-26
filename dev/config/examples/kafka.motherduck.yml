@@ -5,7 +5,7 @@ commands:
 
   - name: create events table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.events (
+      CREATE TABLE IF NOT EXISTS my_db.test_2 (
         ip VARCHAR,
         event VARCHAR,
         properties_city VARCHAR,
@@ -17,7 +17,7 @@ commands:
 
   - name: create events metadata table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.events_metadata (
+      CREATE TABLE IF NOT EXISTS my_db.test_2_metadata (
         partition INTEGER,
         "offset" BIGINT,
         topic VARCHAR,
@@ -30,6 +30,7 @@ pipeline:
   name: kafka-motherduck-sink
   description: "Sinks data from kafka to motherduck"
   batch_size: {{ SQLFLOW_BATCH_SIZE|default(1000) }}
+  
 
   source:
     type: kafka
@@ -38,12 +39,13 @@ pipeline:
       group_id: motherduck-sink-1
       auto_offset_reset: earliest
       topics:
-        - "input-user-clicks-motherduck-1"
+        - "test-2-topic"
 
   handler:
     type: 'handlers.InferredMemBatch'
     sql: |
-      INSERT INTO my_db.events
+      BEGIN TRANSACTION;
+      INSERT INTO my_db.test_2
       SELECT
         ip,
         event,
@@ -53,6 +55,8 @@ pipeline:
         type,
         userId
       FROM batch;
-
+      
+      COMMIT;
+  
   sink:
     type: noop
