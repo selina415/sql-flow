@@ -5,7 +5,7 @@ commands:
 
   - name: create events table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.test_2 (
+      CREATE TABLE IF NOT EXISTS my_db.test_3 (
         ip VARCHAR,
         event VARCHAR,
         properties_city VARCHAR,
@@ -17,7 +17,7 @@ commands:
 
   - name: create events metadata table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.test_2_metadata (
+      CREATE TABLE IF NOT EXISTS my_db.test_3_metadata (
         partition INTEGER,
         "offset" BIGINT,
         topic VARCHAR,
@@ -30,7 +30,6 @@ pipeline:
   name: kafka-motherduck-sink
   description: "Sinks data from kafka to motherduck"
   batch_size: {{ SQLFLOW_BATCH_SIZE|default(1000) }}
-  
 
   source:
     type: kafka
@@ -39,13 +38,23 @@ pipeline:
       group_id: motherduck-sink-1
       auto_offset_reset: earliest
       topics:
-        - "test-2-topic"
+        - "test-3-topic"
 
   handler:
-    type: 'handlers.InferredMemBatch'
+    type: "handlers.InferredMemBatch"
     sql: |
       BEGIN TRANSACTION;
-      INSERT INTO my_db.test_2
+      
+      CREATE OR REPLACE TEMPORARY TABLE filtered_batch AS
+      SELECT b.*
+      FROM batch b
+      LEFT JOIN my_db.test_3_metadata em 
+          ON b.kafka_topic = em.topic 
+          AND b.kafka_partition = em.partition
+      WHERE em."offset" IS NULL  
+          OR b.kafka_offset > em."offset";
+                    
+      INSERT INTO my_db.test_3
       SELECT
         ip,
         event,
@@ -54,9 +63,25 @@ pipeline:
         CAST(timestamp AS TIMESTAMP) AS timestamp,
         type,
         userId
-      FROM batch;
-      
+      FROM filtered_batch;
+
+      INSERT INTO my_db.test_3_metadata 
+        (partition, "offset", topic, kafka_timestamp)
+      SELECT
+          kafka_partition AS partition,
+          MAX(kafka_offset) AS "offset",
+          kafka_topic AS topic,
+          MAX(CAST(timestamp AS TIMESTAMP)) AS kafka_timestamp
+      FROM filtered_batch
+      WHERE kafka_offset IS NOT NULL
+      GROUP BY kafka_partition, kafka_topic
+      ON CONFLICT (topic, partition) 
+      DO UPDATE SET 
+          "offset" = EXCLUDED."offset",
+          kafka_timestamp = EXCLUDED.kafka_timestamp,
+          updated_at = now();
+                    
       COMMIT;
-  
+
   sink:
     type: noop

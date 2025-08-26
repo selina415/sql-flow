@@ -1,4 +1,5 @@
 import importlib
+from random import random
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone, timedelta
@@ -283,6 +284,11 @@ class SQLFlow:
                     self.sink.write_table(batch)
 
                 self._flush()
+
+                # randomly crash before committing the source offsets
+                # if random() < 0.1:
+                #     raise Exception("random crash before committing offsets")
+
                 self.source.commit()
                 diff = (datetime.now(timezone.utc) - start_batch_time)
                 batch_processing_latency.record(diff.total_seconds())
