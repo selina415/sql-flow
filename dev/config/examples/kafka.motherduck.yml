@@ -5,7 +5,7 @@ commands:
 
   - name: create events table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.test_3 (
+      CREATE TABLE IF NOT EXISTS my_db.events (
         ip VARCHAR,
         event VARCHAR,
         properties_city VARCHAR,
@@ -17,7 +17,7 @@ commands:
 
   - name: create events metadata table
     sql: |
-      CREATE TABLE IF NOT EXISTS my_db.test_3_metadata (
+      CREATE TABLE IF NOT EXISTS my_db.events_metadata (
         partition INTEGER,
         "offset" BIGINT,
         topic VARCHAR,
@@ -38,7 +38,7 @@ pipeline:
       group_id: motherduck-sink-1
       auto_offset_reset: earliest
       topics:
-        - "test-3-topic"
+        - "input-user-clicks-motherduck"
 
   handler:
     type: "handlers.InferredMemBatch"
@@ -48,13 +48,13 @@ pipeline:
       CREATE OR REPLACE TEMPORARY TABLE filtered_batch AS
       SELECT b.*
       FROM batch b
-      LEFT JOIN my_db.test_3_metadata em 
+      LEFT JOIN my_db.events_metadata em 
           ON b.kafka_topic = em.topic 
           AND b.kafka_partition = em.partition
       WHERE em."offset" IS NULL  
           OR b.kafka_offset > em."offset";
                     
-      INSERT INTO my_db.test_3
+      INSERT INTO my_db.events
       SELECT
         ip,
         event,
@@ -65,7 +65,7 @@ pipeline:
         userId
       FROM filtered_batch;
 
-      INSERT INTO my_db.test_3_metadata 
+      INSERT INTO my_db.events_metadata 
         (partition, "offset", topic, kafka_timestamp)
       SELECT
           kafka_partition AS partition,
