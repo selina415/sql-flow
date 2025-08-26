@@ -23,10 +23,10 @@ Stream data from Kafka to MotherDuck with exactly-once delivery semantics.
 ## Quick Start
 
 
-1. Pull the SQLFlow docker image
+1. Install Dependencies
 
     ```
-    docker pull turbolytics/sql-flow:latest
+    pip install -r requirements.txt
     ```
 
 2. Setup Local Development Environment
@@ -134,18 +134,20 @@ Stream data from Kafka to MotherDuck with exactly-once delivery semantics.
         type: noop
     ```
 
-5. Running the pipeline
-    ```
-    python3 cmd/sql-flow.py run --metrics=prometheus dev/config/examples/kafka.motherduck.yml
-    ```
-
-6. populate Kafka with test data, run
+5. populate Kafka with test data, run
     ```
     python3 cmd/publish-test-data.py --num-messages=5000 --topic="input-user-clicks-motherduck"
 
     ```
 
-7. Verifying in MotherDuck
+6. Running the pipeline
+    ```
+    python3 cmd/sql-flow.py run --metrics=prometheus dev/config/examples/kafka.motherduck.yml
+    ```
+
+
+
+6. Verifying in MotherDuck
    1. Open your MotherDuck dashboard.
    2. Navigate to my_db.
    3. Run:
