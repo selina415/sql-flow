@@ -1,6 +1,19 @@
 # SQLFlow MotherDuck Integration Guide
 
-Stream data from Kafka to MotherDuck with exactly-once delivery semantics.
+Stream data from Kafka to MotherDuck with idempotent processing to prevent duplicate writes.
+
+## How It Works
+
+**Crash-Safe Processing**: This implementation ensures that if SQLFlow crashes and restarts, the writes after reboot won't produce duplicate data in the MotherDuck database.
+
+
+**How This Implementation Works**: 
+1. **Checkpoint Table**: We maintain an `events_metadata` table that tracks the highest Kafka offset processed for each topic partition
+2. **Deduplication Logic**: Before inserting new events, we filter out any messages with offsets we've already processed
+3. **Atomic Updates**: Both the data insert and checkpoint update happen in a single transaction
+
+**Important Note**: This provides crash-safe writes to MotherDuck but does not implement Kafka's end-to-end exactly-once semantics, which would require additional coordination between the Kafka producer, consumer, and MotherDuck.
+
 
 ## Prerequisites
 
@@ -133,24 +146,3 @@ Stream data from Kafka to MotherDuck with exactly-once delivery semantics.
     sink:
         type: noop
     ```
-
-5. populate Kafka with test data, run
-    ```
-    python3 cmd/publish-test-data.py --num-messages=5000 --topic="input-user-clicks-motherduck"
-
-    ```
-
-6. Running the pipeline
-    ```
-    python3 cmd/sql-flow.py run --metrics=prometheus dev/config/examples/kafka.motherduck.yml
-    ```
-
-
-
-6. Verifying in MotherDuck
-   1. Open your MotherDuck dashboard.
-   2. Navigate to my_db.
-   3. Run:
-        ```
-        SELECT * FROM events ORDER BY timestamp DESC LIMIT 5000;
-        ```

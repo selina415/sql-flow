@@ -3,29 +3,6 @@ commands:
     sql: |
       ATTACH 'md:my_db'
 
-  - name: create events table
-    sql: |
-      CREATE TABLE IF NOT EXISTS my_db.events (
-        ip VARCHAR,
-        event VARCHAR,
-        properties_city VARCHAR,
-        properties_country VARCHAR,
-        timestamp TIMESTAMP,
-        type VARCHAR,
-        userId VARCHAR
-      )
-
-  - name: create events metadata table
-    sql: |
-      CREATE TABLE IF NOT EXISTS my_db.events_metadata (
-        partition INTEGER,
-        "offset" BIGINT,
-        topic VARCHAR,
-        kafka_timestamp TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT now(),
-        PRIMARY KEY (topic, partition)
-      )
-
 pipeline:
   name: kafka-motherduck-sink
   description: "Sinks data from kafka to motherduck"
@@ -41,19 +18,8 @@ pipeline:
         - "input-user-clicks-motherduck"
 
   handler:
-    type: "handlers.InferredMemBatch"
+    type: 'handlers.InferredMemBatch'
     sql: |
-      BEGIN TRANSACTION;
-      
-      CREATE OR REPLACE TEMPORARY TABLE filtered_batch AS
-      SELECT b.*
-      FROM batch b
-      LEFT JOIN my_db.events_metadata em 
-          ON b.kafka_topic = em.topic 
-          AND b.kafka_partition = em.partition
-      WHERE em."offset" IS NULL  
-          OR b.kafka_offset > em."offset";
-                    
       INSERT INTO my_db.events
       SELECT
         ip,
@@ -63,25 +29,7 @@ pipeline:
         CAST(timestamp AS TIMESTAMP) AS timestamp,
         type,
         userId
-      FROM filtered_batch;
-
-      INSERT INTO my_db.events_metadata 
-        (partition, "offset", topic, kafka_timestamp)
-      SELECT
-          kafka_partition AS partition,
-          MAX(kafka_offset) AS "offset",
-          kafka_topic AS topic,
-          MAX(CAST(timestamp AS TIMESTAMP)) AS kafka_timestamp
-      FROM filtered_batch
-      WHERE kafka_offset IS NOT NULL
-      GROUP BY kafka_partition, kafka_topic
-      ON CONFLICT (topic, partition) 
-      DO UPDATE SET 
-          "offset" = EXCLUDED."offset",
-          kafka_timestamp = EXCLUDED.kafka_timestamp,
-          updated_at = now();
-                    
-      COMMIT;
+      FROM batch;
 
   sink:
     type: noop
