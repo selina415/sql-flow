@@ -18,26 +18,25 @@ commands:
   - name: create events metadata table
     sql: |
       CREATE TABLE IF NOT EXISTS my_db.events_metadata (
-        partition INTEGER,              -- **NECESSARY** - Kafka partition number for this topic
-        "offset" BIGINT,                -- **NECESSARY** - Highest Kafka offset processed for this partition
-        topic VARCHAR,                  -- **NECESSARY** - Kafka topic name
-        kafka_timestamp TIMESTAMP,      -- **OPTIONAL** - Timestamp of the last processed message (for monitoring/debugging)
-        updated_at TIMESTAMP DEFAULT now(),  -- **OPTIONAL** - When this checkpoint was last updated (for monitoring)
+        partition INTEGER,
+        "offset" BIGINT,
+        topic VARCHAR,
+        updated_at TIMESTAMP DEFAULT now(),
         PRIMARY KEY (topic, partition)
       )
 pipeline:
   name: kafka-motherduck-sink
   description: "Sinks data from kafka to motherduck"
-  batch_size: {{ SQLFLOW_BATCH_SIZE|default(1000) }}
+  batch_size: {{ SQLFLOW_BATCH_SIZE|default(100000) }}
 
   source:
     type: kafka
     kafka:
       brokers: [{{ SQLFLOW_KAFKA_BROKERS|default('localhost:9092') }}]
-      group_id: motherduck-sink-1
+      group_id: motherduck-sink
       auto_offset_reset: earliest
       topics:
-        - "input-user-clicks-motherduck"
+        - "input-user-clicks-motherduck-2"
 
   handler:
     type: "handlers.InferredMemBatch"
@@ -65,19 +64,17 @@ pipeline:
       FROM filtered_batch;
 
       INSERT INTO my_db.events_metadata 
-        (partition, "offset", topic, kafka_timestamp)
+        (partition, "offset", topic)
       SELECT
           kafka_partition AS partition,
           MAX(kafka_offset) AS "offset",
           kafka_topic AS topic,
-          MAX(CAST(timestamp AS TIMESTAMP)) AS kafka_timestamp
       FROM filtered_batch
       WHERE kafka_offset IS NOT NULL
       GROUP BY kafka_partition, kafka_topic
       ON CONFLICT (topic, partition) 
       DO UPDATE SET 
           "offset" = EXCLUDED."offset",
-          kafka_timestamp = EXCLUDED.kafka_timestamp,
           updated_at = now();
                     
       COMMIT;
